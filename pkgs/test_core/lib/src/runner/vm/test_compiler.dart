@@ -133,6 +133,17 @@ class _TestCompilerForLanguageVersion {
   // which case it can be deleted as soon as it is replaced.
   bool _dillToCacheIsReleased = false;
 
+  /// The cache shared by the members of the workspace the current package is
+  /// in, or null if it is not in a workspace.
+  late final Future<File?> _workspaceCache = () async {
+    final dartTool = p.dirname((await packageConfigUri).toFilePath());
+    if (p.equals(dartTool, p.join(p.current, '.dart_tool'))) return null;
+    return File(
+      p.join(dartTool, 'test', 'workspace', p.basename(_dillCachePath)),
+    );
+  }();
+  bool _startedFromWorkspaceCache = false;
+
   _TestCompilerForLanguageVersion(
     String dillCachePrefix,
     this._languageVersionComment,
@@ -167,6 +178,13 @@ class _TestCompilerForLanguageVersion {
       } else {
         if (await testCache.exists()) {
           await testCache.copy(_outputDill.path);
+        } else if (await _workspaceCache case final workspaceCache?
+            when await workspaceCache.exists()) {
+          // A workspace member without a cache of its own starts from the one
+          // the members share, as they resolve their dependencies to the same
+          // files.
+          await workspaceCache.copy(_outputDill.path);
+          _startedFromWorkspaceCache = true;
         }
         compilerOutput = await _createCompiler(tempFile.uri);
         if (_closeMemo.hasRun) return CompilationResponse._wasShutdown;
@@ -287,6 +305,14 @@ class _TestCompilerForLanguageVersion {
         testCache.parent.createSync(recursive: true);
       }
       _dillToCache!.copySync(_dillCachePath);
+      if (await _workspaceCache case final workspaceCache?
+          when _startedFromWorkspaceCache || !workspaceCache.existsSync()) {
+        // Through a temporary file, as other members may be reading it.
+        workspaceCache.parent.createSync(recursive: true);
+        final temporary = '${workspaceCache.path}.$pid.tmp';
+        _dillToCache!.copySync(temporary);
+        File(temporary).renameSync(workspaceCache.path);
+      }
     }
     if (_outputDillDirectory.existsSync()) {
       await _outputDillDirectory.deleteWithRetry();
