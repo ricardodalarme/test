@@ -2,6 +2,8 @@
 
 * Export `fail` from `package:test_core/scaffolding.dart` (re-exported from
   `package:test_api/scaffolding.dart`).
+* Read the metadata of test files without annotations without parsing them
+  with the analyzer, which makes loading each suite faster.
 * Avoid reporting an unhandled zone error from `DetachingFuture` when the
   wrapped future completes with an error.
 * Fix unhandled zone errors, duplicate-completion crashes on synchronous

@@ -52,6 +52,56 @@ void main() {
     );
   });
 
+  group('without parsing the file', () {
+    test('finds annotations after comments', () {
+      var metadata = parseMetadata(
+        _path,
+        "// comment\n/* block\ncomment */\n@TestOn('browser')\nlibrary;\n"
+        'main(){}',
+        {},
+      );
+      expect(
+        metadata.testOn.evaluate(SuitePlatform(Runtime.vm, compiler: null)),
+        isFalse,
+      );
+    });
+
+    test('finds annotations after a script tag', () {
+      var metadata = parseMetadata(
+        _path,
+        "#!/usr/bin/env dart\n@TestOn('browser')\nlibrary;\nmain(){}",
+        {},
+      );
+      expect(
+        metadata.testOn.evaluate(SuitePlatform(Runtime.vm, compiler: null)),
+        isFalse,
+      );
+    });
+
+    test('finds a language version comment', () {
+      var metadata = parseMetadata(_path, '// @dart=3.0\nvoid main() {}', {});
+      expect(metadata.languageVersionComment, equals('// @dart=3.0'));
+    });
+
+    test('throws for a file whose main is only in a comment', () {
+      expect(
+        () => parseMetadata(_path, '/* void main() {} */ library foo;', {}),
+        throwsFormatException,
+      );
+    });
+
+    test('returns empty metadata for typed and async mains', () {
+      for (var main in [
+        'void main() {}',
+        'Future<void> main() async {}',
+        'void main(List<String> args) {}',
+      ]) {
+        var metadata = parseMetadata(_path, "import 'a.dart';\n$main", {});
+        expect(metadata.testOn, equals(PlatformSelector.all));
+      }
+    });
+  });
+
   test('allows completely empty files', () {
     expect(() => parseMetadata(_path, '', {}), returnsNormally);
   });

@@ -24,7 +24,44 @@ Metadata parseMetadata(
   String path,
   String contents,
   Set<String> platformVariables,
-) => _Parser(path, contents, platformVariables).parse();
+) =>
+    _parseUnannotated(contents) ??
+    _Parser(path, contents, platformVariables).parse();
+
+/// A top-level `main` declaration.
+final _main = RegExp(r'^(?:[\w<>?, ]+\s+)?main\s*\(', multiLine: true);
+
+/// The metadata of a test file without annotations, found without parsing it.
+///
+/// Only comments, a script tag and whitespace may come before the first
+/// directive or declaration, so a file whose first token isn't `@` has no
+/// library annotations. Returns null if the file may have annotations, may
+/// lack `main`, or may override its language version; those need the full
+/// parse.
+Metadata? _parseUnannotated(String contents) {
+  var offset = 0;
+  while (offset < contents.length) {
+    if (contents.startsWith('//', offset) ||
+        (offset == 0 && contents.startsWith('#!'))) {
+      final end = contents.indexOf('\n', offset);
+      final comment = contents.substring(offset, end == -1 ? null : end);
+      if (comment.contains('@dart')) return null;
+      offset = end == -1 ? contents.length : end + 1;
+    } else if (contents.startsWith('/*', offset)) {
+      final end = contents.indexOf('*/', offset + 2);
+      if (end == -1) return null;
+      offset = end + 2;
+    } else if (contents.codeUnitAt(offset) <= 0x20) {
+      offset++;
+    } else {
+      break;
+    }
+  }
+  if (offset == contents.length || contents.startsWith('@', offset)) {
+    return null;
+  }
+  return _main.hasMatch(contents) ? Metadata() : null;
+}
 
 /// A parser for test suite metadata.
 class _Parser {
